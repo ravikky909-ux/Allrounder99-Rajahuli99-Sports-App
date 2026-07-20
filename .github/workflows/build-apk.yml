@@ -1,12 +1,14 @@
-name: Build Sports Super App APK
+name: Build Allrounder99 Rajahuli99 APK
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
       - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -26,19 +28,65 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
-        run: yes | sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
 
+      - name: Find or extract Android project
+        shell: bash
+        run: |
+          set -e
+
+          echo "Checking repository files..."
+          find . -maxdepth 3 -type f | sort
+
+          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            if [ -f "0.zip" ]; then
+              echo "0.zip found. Extracting project..."
+              rm -rf extracted-project
+              mkdir -p extracted-project
+              unzip -q 0.zip -d extracted-project
+            fi
+          fi
+
+          SETTINGS_FILE="$(find . -maxdepth 6 -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)"
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "::error::Android project nahi mila. settings.gradle ya settings.gradle.kts missing hai."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+
+          echo "Android project found at: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          ls -la "$PROJECT_DIR"
+
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -e
+          echo "Building project from: $PROJECT_DIR"
+          gradle -p "$PROJECT_DIR" :app:assembleDebug --stacktrace --info
+
+      - name: Show generated APK
+        shell: bash
+        run: |
+          find "$PROJECT_DIR/app/build/outputs/apk" -type f -name "*.apk" -print
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Allrounder99-Rajahuli99-Sports-Super-App-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Allrounder99-Rajahuli99-Sports-App
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
